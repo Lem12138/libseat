@@ -1,0 +1,26 @@
+# 账号密码、登录 token，绝对不能进仓库
+.env
+token.json
+seat_cache.json
+
+# 私钥（服务器部署用），绝不进仓库
+.ssh/
+*.pem
+id_ed25519*
+
+# 运行产物
+logs/
+debug/
+__pycache__/
+*.pyc
+*.log
+venv/
+.tmp/
+
+# 打包产物（里面有 .env/token，别提交）
+seatbot-server.tar.gz
+seatbot-server.zip
+seatbot-upload.zip
+
+# 系统垃圾
+.DS_Store

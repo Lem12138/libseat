@@ -1,0 +1,24 @@
+[Unit]
+Description=JLU Library Seat Booking Bot
+After=network-online.target
+Wants=network-online.target
+# 崩了以后一直重拉，不要因为 10 秒内重启 5 次就被 systemd 放弃
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# 按实际路径和用户改（deploy.sh 会自动替换这些占位符）
+WorkingDirectory=/opt/seatbot
+ExecStart=/opt/seatbot/venv/bin/python /opt/seatbot/book.py
+User=%RUN_USER%
+Group=%RUN_GROUP%
+Restart=always
+RestartSec=10
+# 账号密码在 .env 里，权限 600，只让运行用户读
+Environment=PYTHONIOENCODING=utf-8
+Environment=PYTHONUNBUFFERED=1
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
