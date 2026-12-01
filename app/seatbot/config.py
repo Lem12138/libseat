@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""配置读取：优先环境变量，其次项目根目录的 .env 文件。
+"""配置读取：优先环境变量，其次 secrets/.env 文件。
+
+目录约定（本文件在 app/seatbot/ 下）：
+    项目根/app/        运行程序
+    项目根/secrets/    密钥（.env、token.json、.ssh）
+    项目根/seats/      座位集（seat_cache.json）
+    项目根/logs/       日志
 
 不依赖 python-dotenv，手写一个够用的小解析器，避免服务器上多装一个包。
 """
@@ -7,8 +13,9 @@
 import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-ENV_FILE = ROOT / ".env"
+APP_DIR = Path(__file__).resolve().parent.parent
+ROOT = APP_DIR.parent
+ENV_FILE = ROOT / "secrets" / ".env"
 
 
 def _strip_inline_comment(value):
@@ -104,7 +111,7 @@ class Config(object):
         self.fallback_seat_min = _as_int(get("FALLBACK_SEAT_MIN"), None)
         self.fallback_seat_max = _as_int(get("FALLBACK_SEAT_MAX"), None)
         self.fallback_limit = _as_int(get("FALLBACK_LIMIT"), 6)
-        self.seat_cache_file = Path(get("SEAT_CACHE_FILE", str(ROOT / "seat_cache.json")))
+        self.seat_cache_file = Path(get("SEAT_CACHE_FILE", str(ROOT / "seats" / "seat_cache.json")))
 
         self.start_time = get("START_TIME", "13:30")
         self.end_time = get("END_TIME", "22:00")
@@ -131,7 +138,7 @@ class Config(object):
         self.server_path = get("SERVER_PATH", "/opt/seatbot")
 
         self.dry_run = _as_bool(get("DRY_RUN"), False)
-        self.token_file = Path(get("TOKEN_FILE", str(ROOT / "token.json")))
+        self.token_file = Path(get("TOKEN_FILE", str(ROOT / "secrets" / "token.json")))
 
     @staticmethod
     def _parse_text_list(text):

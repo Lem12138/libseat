@@ -6,6 +6,25 @@
 20:59:48 预热 → 21:00:00.000 提交 → 失败重试（最多 20 分钟）→ 校验 → 微信推送
 ```
 
+## 目录结构
+
+```
+自动订座/
+├── book.py          # 入口：systemd 指向它，转交给 app/book.py
+├── app/             # 运行程序
+│   ├── book.py      # 主程序
+│   ├── seatbot/     # 接口 / CAS / 解析 / 通知
+│   ├── selftest.py  # 离线自测
+│   ├── deploy/      # 部署脚本与 systemd 模板
+│   └── *.py *.bat   # 抓 token、探测、座位查询等工具
+├── secrets/         # 密钥：.env、token.json、.ssh（不进仓库）
+├── seats/           # 座位集：seat_cache.json
+├── logs/            # 日志：booking.log
+└── venv/            # 运行环境
+```
+
+下面命令没特别说明时都在 `app/` 下执行；也可以直接在根目录用 `./venv/bin/python book.py`。
+
 ## 登录这块的现状（重要）
 
 吉大统一身份认证在 2026 年已经改成 **「账号密码 + 微信验证码」二次认证**：
@@ -65,10 +84,10 @@
 
 ```bash
 # 1. 装依赖（只有 requests）
-pip install -r requirements.txt
+pip install -r app/requirements.txt
 
 # 2. 配置：复制模板，填座位目标（账号密码留着，哪天二次认证放开就能用）
-cp .env.example .env        # Windows: copy .env.example .env
+cp .env.example secrets/.env        # Windows: copy .env.example secrets\.env
 
 # 3. 拿 token（当前必做，三选一）
 #    A. 最省事：在 Edge 里正常登录图书馆网站，关掉浏览器，然后
@@ -78,7 +97,7 @@ python grab_token.py
 #    C. 自己按 F12 从 Network 里复制 Authorization，再粘贴
 python import_token.py
 
-# 4. 解析座位：按名字查出 seatId，结果缓存进 seat_cache.json
+# 4. 解析座位：按名字查出 seatId，结果缓存进 seats/seat_cache.json
 python book.py --resolve-only
 
 # 5. 演练一次（真的查、真的算，但不提交）
@@ -88,7 +107,7 @@ python book.py --now --dry-run
 python book.py --test-push
 
 # 7. 一键部署成常驻服务（自动建 venv、检查登录、装 systemd）
-bash deploy/deploy.sh
+bash app/deploy/deploy.sh
 ```
 
 座位不用手填 id：`.env` 里写 `ROOM_NAME=法学楼二楼阅览室`、`SEAT_NAME=03` 就行，程序自己查。
@@ -160,7 +179,7 @@ token 会写进 `token.json`，程序直接复用。缺点是过期后要再贴�
 
 ```bash
 cd 自动订座
-bash deploy/deploy.sh
+bash app/deploy/deploy.sh
 ```
 
 脚本会自动判断：

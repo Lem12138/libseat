@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
 # 一键部署：建 venv、装依赖、检查登录/座位、装成常驻服务。
 #
-# 用法（在项目目录下，普通用户即可）：
-#   bash deploy/deploy.sh
+# 用法（在项目根目录下，普通用户即可）：
+#   bash app/deploy/deploy.sh
+#
+# 目录约定：
+#   app/      运行程序
+#   secrets/  密钥（.env、token.json）
+#   seats/    座位集（seat_cache.json）
+#   logs/     日志
 #
 # 有 root 或免密 sudo 时装系统级服务；否则装成当前用户的 systemd 用户服务
 # （配合 loginctl enable-linger，退出 SSH 也不会停）。
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT_DIR="$(cd "$APP_DIR/.." && pwd)"
 SERVICE_NAME="seatbot"
 PYTHON="${PYTHON:-python3}"
 RUN_USER="$(id -un)"
 RUN_GROUP="$(id -gn)"
 
-cd "$APP_DIR"
+cd "$ROOT_DIR"
+mkdir -p logs seats
 
 echo "== 1/7 检查文件 =="
-[ -f .env ] || { echo "缺少 .env"; exit 1; }
-[ -f token.json ] || { echo "缺少 token.json"; exit 1; }
-chmod 600 .env token.json 2>/dev/null || true
-echo "   ok：$APP_DIR"
+[ -f secrets/.env ] || { echo "缺少 secrets/.env"; exit 1; }
+[ -f secrets/token.json ] || { echo "缺少 secrets/token.json"; exit 1; }
+chmod 600 secrets/.env secrets/token.json 2>/dev/null || true
+echo "   ok：$ROOT_DIR"
 
 echo "== 2/7 检查 Python =="
 if ! command -v "$PYTHON" >/dev/null 2>&1; then
@@ -34,11 +42,11 @@ if [ ! -d venv ]; then
   $PYTHON -m venv venv || { echo "   venv 创建失败，Ubuntu 需要先： sudo apt install -y python3-venv"; exit 1; }
 fi
 ./venv/bin/pip install --quiet --upgrade pip || true
-./venv/bin/pip install --quiet -r requirements.txt
+./venv/bin/pip install --quiet -r app/requirements.txt
 echo "   ok"
 
 echo "== 4/7 登录检查（用包里的 token）=="
-./venv/bin/python -c "
+PYTHONPATH="$APP_DIR" ./venv/bin/python -c "
 from seatbot.api import LibSeat
 from seatbot.config import load_config
 cfg = load_config()
@@ -54,11 +62,11 @@ echo "== 6/7 安装常驻服务 =="
 if [ "$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null; then
   # 系统级服务
   if [ "$(id -u)" -eq 0 ]; then SUDO=""; else SUDO="sudo"; fi
-  sed -e "s#/opt/seatbot#$APP_DIR#g" \
-      -e "s#%APP_DIR%#$APP_DIR#g" \
+  sed -e "s#/opt/seatbot#$ROOT_DIR#g" \
+      -e "s#%APP_DIR%#$ROOT_DIR#g" \
       -e "s#%RUN_USER%#$RUN_USER#g" \
       -e "s#%RUN_GROUP%#$RUN_GROUP#g" \
-      deploy/seatbot.service \
+      "$APP_DIR/deploy/seatbot.service" \
     | $SUDO tee /etc/systemd/system/${SERVICE_NAME}.service >/dev/null
   $SUDO systemctl daemon-reload
   $SUDO systemctl enable ${SERVICE_NAME} >/dev/null
@@ -77,7 +85,7 @@ else
   fi
   if ! systemctl --user show-environment >/dev/null 2>&1; then
     echo "   systemctl --user 不可用；可以先用 nohup 常驻："
-    echo "     nohup ./venv/bin/python book.py >> logs/console.log 2>&1 &"
+    echo "     nohup ${ROOT_DIR}/venv/bin/python ${ROOT_DIR}/book.py >> ${ROOT_DIR}/logs/console.log 2>&1 &"
     exit 1
   fi
 
@@ -92,8 +100,8 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-WorkingDirectory=${APP_DIR}
-ExecStart=${APP_DIR}/venv/bin/python ${APP_DIR}/book.py
+WorkingDirectory=${ROOT_DIR}
+ExecStart=${ROOT_DIR}/venv/bin/python ${ROOT_DIR}/book.py
 Environment=PYTHONIOENCODING=utf-8
 Environment=PYTHONUNBUFFERED=1
 Restart=always
@@ -126,7 +134,7 @@ fi
 echo
 echo "== 7/7 测试推送 =="
 ./venv/bin/python book.py --test-push || \
-  echo "   推送没发出去：去 .env 配 SERVER_CHAN_KEY（推荐），或把 PushPlus 账号实名"
+  echo "   推送没发出去：去 secrets/.env 配 SERVER_CHAN_KEY（推荐），或把 PushPlus 账号实名"
 
 echo
 echo "===== 部署完成 ====="
